@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>P2P Chat System</title>
+    <meta charset="utf-8" />
+    <style>
+      body { font-family: monospace; padding: 20px; }
+      .container { border: 1px solid #ccc; padding: 10px; margin-bottom: 10px; }
+      .peer-list { background: #f0f0f0; padding: 10px; }
+      label { display: inline-block; width: 100px; }
+      input { margin-bottom: 5px; }
+    </style>
+  </head>
+  <body>
+    <h1>WeApRous Chat Interface</h1>
+    
+    <div class="container">
+      <h3>1. Online List (From Tracker)</h3>
+      <button onclick="refreshList()">Refresh List</button>
+      <div id="peer-display" class="peer-list">
+        Waiting for server data...
+      </div>
+    </div>
+
+    <div class="container">
+      <h3>2. Send Message (P2P Direct)</h3>
+      <form method="POST" action="/send-peer">
+        <label>Target IP:</label> 
+        <input name="target_ip" type="text" placeholder="127.0.0.1" required><br>
+        
+        <label>Target Port:</label> 
+        <input name="target_port" type="number" placeholder="9002" required><br>
+        
+        <label>Message:</label> 
+        <input name="message" type="text" placeholder="Hello friend..." required><br>
+        
+        <input type="submit" value="Send Message">
+      </form>
+    </div>
+
+    <div class="container">
+      <h3>3. Broadcast (Send to All)</h3>
+      <form method="POST" action="/broadcast-peer">
+        <label>Message:</label> 
+        <input name="message" type="text" placeholder="Hello everyone..." required><br>
+        <input type="submit" value="Broadcast">
+      </form>
+    </div>
+
+    <div class="container">
+      <h3>4. Channels (Chat History)</h3>
+      <button onclick="refreshChannels()">Refresh Messages</button>
+      <div id="channels-display">
+        Loading...
+      </div>
+    </div>
+
+    <script>
+      function refreshList() {
+        const display = document.getElementById('peer-display');
+        display.innerHTML = "Loading...";
+
+        // Call local server API to get list
+        fetch('/get-list')
+          .then(response => {
+            if (response.status === 401) {
+                throw new Error("Unauthorized - Please Login");
+            }
+            return response.json();
+          })
+          .then(data => {
+            if (data.error) {
+                 display.innerHTML = "Error: " + data.message;
+                 return;
+            }
+            let html = "<ul>";
+            // Iterate through json object
+            for (const [key, info] of Object.entries(data)) {
+               const displayName = info.username || key;
+               html += `<li><b>${displayName}</b> - ${info.ip}:${info.port}</li>`;
+            }
+            html += "</ul>";
+            display.innerHTML = html;
+          })
+          .catch(err => {
+            display.innerHTML = "Error: " + err + " <a href='/login.html'>Login again</a>";
+          });
+      }
+
+      function refreshChannels() {
+        const display = document.getElementById('channels-display');
+        
+        fetch('/get-channels')
+          .then(response => response.json())
+          .then(data => {
+             let html = "";
+             if (Object.keys(data).length === 0) {
+                 html = "<p>No messages yet.</p>";
+             } else {
+                 for (const [peerName, messages] of Object.entries(data)) {
+                     html += `<div class="peer-list" style="margin-top:10px;">`;
+                     html += `<h4>Channel: ${peerName}</h4>`;
+                     html += `<div style="max-height: 150px; overflow-y: auto; background: white; padding: 5px; border: 1px solid #ddd;">`;
+                     
+                     messages.forEach(m => {
+                         const color = m.sender === 'Me' ? 'blue' : 'green';
+                         html += `<div style="color: ${color}"><b>${m.sender}:</b> ${m.msg}</div>`;
+                     });
+                     
+                     html += `</div></div>`;
+                 }
+             }
+             display.innerHTML = html;
+          })
+          .catch(err => {
+             display.innerHTML = "Error loading channels: " + err;
+          });
+      }
+      
+      // Auto load list on page load
+      window.onload = function() {
+          refreshList();
+          refreshChannels();
+          // Auto refresh messages every 3 seconds
+          setInterval(refreshChannels, 3000);
+      };
+    </script>
+  </body>
+</html>
